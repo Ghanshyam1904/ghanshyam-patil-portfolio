@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: ghanshyam-patil-portfolio
+    runtime: static
+    buildCommand: test -s public/index.html
+    staticPublishPath: ./public
