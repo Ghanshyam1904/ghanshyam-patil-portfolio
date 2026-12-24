@@ -18,7 +18,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('focusin', e => {
   if (!nav.contains(e.target) && !toggle.contains(e.target)) setMenu(false);
 });
-matchMedia('(max-width:700px)').addEventListener('change', () => setMenu(false));
+matchMedia('(max-width:800px)').addEventListener('change', () => setMenu(false));
 const sections = Array.from(nav.querySelectorAll('a'), link => [link, document.querySelector(link.hash)]);
 function followScroll() {
   const nearEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
@@ -141,3 +141,13 @@ form.addEventListener('submit', async event => {
     sendLabel.textContent = 'Send message';
   }
 });
+
+for (const link of document.querySelectorAll('[data-for]')) {
+  const modal = document.getElementById(link.dataset.for);
+  link.addEventListener('click', () => modal.showModal());
+  modal.addEventListener('click', e => {
+    if (e.target !== modal) return;
+    const rect = modal.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) modal.close();
+  });
+}
