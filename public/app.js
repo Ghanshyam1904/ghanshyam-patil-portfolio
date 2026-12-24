@@ -1,78 +1,143 @@
-const header = document.querySelector('.header');
-const menu = document.querySelector('.menu');
-const navItems = [...document.querySelectorAll('#nav a')];
-const sections = navItems.map(a => document.querySelector(a.hash));
-const footer = document.querySelector('#contact');
-
-function toggleNav(open) {
-  header.classList.toggle('expanded', open);
-  menu.setAttribute('aria-expanded', String(open));
-  menu.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+const nav = document.querySelector('#menu');
+const toggle = document.querySelector('.menu-toggle');
+function setMenu(open) {
+  nav.classList.toggle('open', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
 }
-menu.addEventListener('click', () => toggleNav(!header.classList.contains('expanded')));
+toggle.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
 document.addEventListener('click', e => {
-  if (header.classList.contains('expanded') && !menu.contains(e.target)) toggleNav(false);
+  if (!toggle.contains(e.target)) setMenu(false);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && header.classList.contains('expanded')) {
-    toggleNav(false);
-    menu.focus();
+  if (e.key === 'Escape' && nav.classList.contains('open')) {
+    setMenu(false);
+    toggle.focus();
   }
 });
-header.addEventListener('focusout', e => {
-  if (e.relatedTarget && !header.contains(e.relatedTarget)) toggleNav(false);
+document.addEventListener('focusin', e => {
+  if (!nav.contains(e.target) && !toggle.contains(e.target)) setMenu(false);
 });
-matchMedia('(max-width:800px)').addEventListener('change', () => toggleNav(false));
-
-let lastActive = -2;
-function updateNav() {
-  header.classList.toggle('scrolled', window.scrollY > 24);
-  const line = Math.max(100, window.innerHeight * .3);
-  let index = sections.reduce((found,s,i) => s.getBoundingClientRect().top <= line ? i : found, 0);
-  const atEnd = footer.getBoundingClientRect().bottom <= window.innerHeight + 2;
-  if (atEnd) index = location.hash === '#about' ? sections.length - 1 : -1;
-  if (index !== lastActive) {
-    navItems.forEach((a,i) => i === index ? a.setAttribute('aria-current','location') : a.removeAttribute('aria-current'));
-    lastActive = index;
+matchMedia('(max-width:700px)').addEventListener('change', () => setMenu(false));
+const sections = Array.from(nav.querySelectorAll('a'), link => [link, document.querySelector(link.hash)]);
+function followScroll() {
+  const nearEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+  const active = nearEnd ? sections.at(-1) : sections.filter(([,s]) => s.getBoundingClientRect().top <= 135).at(-1);
+  for (const pair of sections) {
+    if (active === pair) pair[0].setAttribute('aria-current','location');
+    else pair[0].removeAttribute('aria-current');
   }
 }
-window.addEventListener('scroll',updateNav,{passive:true});
-window.addEventListener('resize',updateNav);
-window.addEventListener('pageshow',updateNav);
-window.addEventListener('hashchange',updateNav);
-updateNav();
+window.addEventListener('scroll',followScroll,{passive:true});
+window.addEventListener('resize',followScroll);
+followScroll();
 
-const modal = document.querySelector('#detail');
-const modalContent = modal.querySelector('#detail-content');
-const closeButton = modal.querySelector('.close');
-document.querySelectorAll('.card').forEach(card => {
-  card.querySelector('.details').addEventListener('click', () => {
-    modal.querySelector('h2').textContent = card.querySelector('h3').textContent;
-    modalContent.replaceChildren(card.querySelector('template').content.cloneNode(true));
-    modal.showModal();
-    modal.querySelector(".modal").scrollTop = 0;
-  });
-});
-closeButton.addEventListener('click',() => modal.close());
-modal.addEventListener('click',e => {
-  if (e.target === modal) modal.close();
-});
-
-const email = document.querySelector('#email');
-const message = document.querySelector('#copy-result');
-let dismissMessage;
-document.querySelector('#copy-email').addEventListener('click', async () => {
-  clearTimeout(dismissMessage);
+const address = document.querySelector('#email').textContent;
+const copyStatus = document.querySelector('#copy-status');
+let clearStatus;
+document.querySelector('#copy').addEventListener('click', async () => {
+  clearTimeout(clearStatus);
   try {
-    await navigator.clipboard.writeText(email.textContent);
-    message.textContent = 'Email copied';
+    await navigator.clipboard.writeText(address);
+    copyStatus.textContent = 'Email address copied.';
   } catch {
-    const selection = window.getSelection();
-    selection.selectAllChildren(email);
-    let copied = false;
-    try { copied = document.execCommand('copy'); } catch {}
-    if (copied) selection.removeAllRanges();
-    message.textContent = copied ? 'Email copied' : 'Email selected. Use Copy to save it.';
+    const selection = getSelection();
+    selection.selectAllChildren(document.querySelector('#email'));
+    copyStatus.textContent = 'Email address selected. Use Copy to save it.';
   }
-  dismissMessage = setTimeout(() => { message.textContent = ''; }, 3000);
+  clearStatus = setTimeout(() => {copyStatus.textContent = '';},3500);
+});
+
+const form = document.querySelector('#message');
+const statusLine = document.querySelector('#send-status');
+const send = form.querySelector('button[type="submit"]');
+const sendLabel = send.querySelector('span');
+const fields = ['name', 'email', 'phone', 'message'].map(key => form.elements.namedItem(key));
+
+form.hidden = false;
+
+function showStatus(state, message, reference = '') {
+  statusLine.dataset.state = state;
+  statusLine.textContent = message;
+  if (reference) statusLine.append(' Reference ' + reference + '.');
+  if (state === 'error') {
+    const link = document.createElement('a');
+    const [name, email, phone, note] = fields.map(field => field.value);
+    const subject = 'Portfolio inquiry ' + reference;
+    const body = [note, '', name, email, phone].join('\r\n').trim();
+    link.href = 'mailto:' + address + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    link.textContent = 'Email Ghanshyam directly';
+    statusLine.append(' ', link, '.');
+  }
+}
+
+function makeReference() {
+  return 'GP-' + Array.from(crypto.getRandomValues(new Uint8Array(5)),
+    byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+async function submitContact(data, signal) {
+  const response = await fetch(form.action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(data), credentials: 'omit', signal
+  });
+  const result = await response.json();
+  if (result.state === 'invalid') return 'invalid';
+  if (result.reference !== data.reference) return 'unconfirmed';
+  if (!response.ok) return result.state === 'rejected' ? 'rejected' : 'unconfirmed';
+  return result.state;
+}
+
+let pendingReference;
+form.addEventListener('input', event => {
+  pendingReference = undefined;
+  event.target.setCustomValidity('');
+  if (!send.disabled) showStatus('', '');
+});
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (send.disabled) return;
+  if (form.elements.namedItem('_honeypot').value) {
+    showStatus('error', 'The form could not be verified.');
+    return;
+  }
+  for (const field of fields) {
+    field.value = field.value.trim();
+    if (field.required && !field.value) field.setCustomValidity('Please fill in this field.');
+  }
+  if (!form.reportValidity()) return;
+
+  const reference = pendingReference ||= makeReference();
+  const data = { reference, _honeypot: '' };
+  fields.forEach(field => { data[field.name] = field.value; });
+  send.disabled = true;
+  sendLabel.textContent = 'Sending…';
+  fields.forEach(field => { field.readOnly = true; });
+  showStatus('', '');
+  const controller = new AbortController();
+  const slow = setTimeout(() => showStatus('waiting', 'Still sending. Please keep this page open.'), 6000);
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const state = await submitContact(data, controller.signal);
+    if (state === 'accepted' || state === 'sent') {
+      pendingReference = undefined;
+      form.reset();
+      showStatus('success', 'Thanks! Your message was accepted for delivery.', reference);
+    } else if (state === 'invalid') {
+      showStatus('error', 'Please check your name, email and message.');
+    } else if (state === 'rejected') {
+      showStatus('error', 'The email service could not send this message.', reference);
+    } else {
+      showStatus('error', 'Email sending was not confirmed. Your text is still here.', reference);
+    }
+  } catch {
+    showStatus('error', 'The connection was interrupted. Email sending was not confirmed.', reference);
+  } finally {
+    clearTimeout(slow);
+    clearTimeout(timer);
+    fields.forEach(field => { field.readOnly = false; });
+    send.disabled = false;
+    sendLabel.textContent = 'Send message';
+  }
 });
