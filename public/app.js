@@ -105,6 +105,9 @@ form.addEventListener('submit', async event => {
   for (const field of fields) {
     field.value = field.value.trim();
     if (field.required && !field.value) field.setCustomValidity('Please fill in this field.');
+    if (field.name === 'phone' && field.value && !/^\+?\d{7,15}$/.test(field.value.replace(/[ ().-]/g, ''))) {
+      field.setCustomValidity('Enter a mobile number with 7 to 15 digits, including any country code.');
+    }
   }
   if (!form.reportValidity()) return;
 
@@ -125,7 +128,7 @@ form.addEventListener('submit', async event => {
       form.reset();
       showStatus('success', 'Thanks! Your message was accepted for delivery.', reference);
     } else if (state === 'invalid') {
-      showStatus('error', 'Please check your name, email and message.');
+      showStatus('error', 'Please check your name, email, mobile number and message.');
     } else if (state === 'rejected') {
       showStatus('error', 'The email service could not send this message.', reference);
     } else {
