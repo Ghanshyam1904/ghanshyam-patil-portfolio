@@ -29,6 +29,7 @@ export async function POST(request) {
   const name = read('name'), email = read('email'), phone = read('phone');
   const message = read('message'), reference = read('reference');
   if (!name || name.length > 80 || /[\x00-\x1f\x7f]/.test(name + phone + email) || phone.length > 30 ||
+      !/^\+?\d{7,15}$/.test(phone.replace(/[ ().-]/g, '')) ||
       !message || message.length > 1200 || email.length > 160 ||
       !/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(email) || !/^GP-[A-F0-9]{10}$/.test(reference)) {
     return respond(400, 'invalid');
@@ -58,7 +59,7 @@ export async function POST(request) {
         text: [
           'Name: ' + name,
           'Email: ' + email,
-          'Phone: ' + (phone || 'Not provided'),
+          'Mobile number: ' + phone,
           'Reference: ' + reference,
           '', 'Message:', message
         ].join('\n')
